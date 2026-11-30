@@ -132,38 +132,134 @@ const NWN_ROBE_SEGMENTS = [
   ['rhand_g',   'rhand_g',   [0, 0, -0.10], 0.05],
 ];
 
-// Per-vertex weights for a mesh given in skeleton space: inverse-distance to each capsule surface
-// (power 4), so a vertex inside the torso belongs to the torso alone and one between two legs
-// blends them. Result matches node.vertexWeights: [[{bone, weight}, …] per vertex].
-// ponytail: geometric guess, not the engine's rule; no smoothing pass, max 4 bones per vertex.
-function nwnRobeWeights(vertsModel, skeletonModel) {
-  const sRoot = skeletonModel.name.toLowerCase();
+// Sleeve detection and smoothing for generated robe weights (see docs/ROBE_SKINNING.md).
+// A "share" is the part of a vertex's capsule weight that lies on forearm+hand.
+const NWN_ROBE_SLEEVE = {
+  shareLo:      0.30,  // share below this: skirt; shareLo..shareHi: blended; above: sleeve
+  shareHi:      0.55,
+  minGroup:     6,     // connected vertices with share >= shareLo needed for a sleeve (robe001/002: 25-37)
+  holeFraction: 0.75,  // a vertex whose neighbours are this much sleeve is sleeve (2 passes; lower creeps to the shoulder)
+  follow:       1.0,   // 0..1: how far sleeve vertices follow the arm (0 = sleeves stay rigid on the body)
+  smooth:       0.5,   // 0..1: mix of a sleeve vertex's weights with its sleeve neighbours' (0 = off, one pass)
+  wristHand:    0.5,   // 0..1: hand part of the pooled forearm+hand weight (0 = cuff follows the forearm only)
+};
+
+// Per-vertex weights for a mesh given in skeleton space. Result matches node.vertexWeights:
+// [[{bone, weight}, …] per vertex], at most 4 bones.
+//   1. Capsule weights: inverse distance to each body capsule surface (power 4), so a vertex
+//      inside the torso belongs to the torso alone and one between two legs blends them.
+//   2. Sleeve vertices (detected through the mesh, `faces`) take arm bones only, so the hip next to
+//      a sleeve cannot pull it into a sheet; the skirt keeps body bones. Arm weights below the elbow
+//      fade out for everything that is not sleeve.
+//   3. Sleeve weights are smoothed once over the sleeve neighbours (softens the elbow).
+// ponytail: geometric guess, not the engine's rule. Without `faces` no sleeve is detected and the
+// arms fade out below the elbow. Tuned on pmh0_robe001/002.
+function nwnRobeWeights(vertsModel, skeletonModel, faces) {
+  const C = NWN_ROBE_SLEEVE;
+  const sRoot  = skeletonModel.name.toLowerCase();
   const nameOf = new Map(skeletonModel.nodes.map(n => [n.name.toLowerCase(), n.name]));
   const P = nm => nameOf.has(nm) ? nwnNodeWorldPos(skeletonModel.nodes, nm, sRoot) : null;
   const hip = P('rootdummy');
-  const k = hip && hip.z > 0.1 ? hip.z / 1.207 : 1;
+  const k = hip && hip.z > 0.1 ? hip.z / 1.207 : 1;   // skeleton scale against the human male
+
+  // ── Capsules ──────────────────────────────────────────────────────────────
   const segs = [];
   for (const [bone, from, to, r] of NWN_ROBE_SEGMENTS) {
     const a = P(from);
     const b = Array.isArray(to) ? (a && a.clone().add(new THREE.Vector3(...to).multiplyScalar(k))) : P(to);
     if (!a || !b || !nameOf.has(bone)) continue;
     const ab = b.clone().sub(a);
-    segs.push({ bone: nameOf.get(bone), a, ab, len2: Math.max(ab.lengthSq(), 1e-9), r: r * k });
+    segs.push({ bone: nameOf.get(bone), a, ab, len2: Math.max(ab.lengthSq(), 1e-9), r: r * k,
+                arm: /bicep|forearm|hand/i.test(bone), low: /forearm|hand/i.test(bone) });
   }
+  const armBones = new Set(segs.filter(s => s.arm).map(s => s.bone));
+  const lowBones = new Set(segs.filter(s => s.low).map(s => s.bone));
+  // forearm/hand pairs per side (names as in pmh0)
+  const wrists = ['l', 'r'].map(x => [nameOf.get(x + 'forearm_g'), nameOf.get(x + 'hand_g')]).filter(p => p[0] && p[1]);
+  // Arm weights of non-sleeve vertices fade out below the elbow (full at elbow+0.05, none at elbow-0.17).
+  const elbow = P('lforearm_g');
+  const fade = z => {
+    if (!elbow) return 1;
+    const t = Math.min(1, Math.max(0, (z - (elbow.z - 0.17 * k)) / (0.22 * k)));
+    return t * t * (3 - 2 * t);
+  };
+  const norm = m => { const sum = [...m.values()].reduce((q, w) => q + w, 0) || 1; return [...m].map(([b, w]) => [b, w / sum]); };
+  const smoothstep = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+  const top4 = acc => {
+    const top = [...acc].sort((x, y) => y[1] - x[1]).slice(0, 4);
+    const sum = top.reduce((q, [, w]) => q + w, 0) || 1;
+    return top.map(([bone, w]) => ({ bone, weight: w / sum }));
+  };
+
+  // ── Pass 1: capsule weights and forearm+hand share of every vertex ─────────────
   const tmp = new THREE.Vector3();
-  return vertsModel.map(v => {
-    const acc = new Map();
+  const pre = vertsModel.map(v => {
+    const all = new Map(), noArm = new Map();
     for (const s of segs) {
       const t = Math.max(0, Math.min(1, tmp.copy(v).sub(s.a).dot(s.ab) / s.len2));
       const d = Math.max(0, tmp.copy(v).sub(s.a).addScaledVector(s.ab, -t).length() - s.r);
       const w = 1 / Math.pow(d + 0.01, 4);
-      acc.set(s.bone, (acc.get(s.bone) || 0) + w);
+      all.set(s.bone, (all.get(s.bone) || 0) + w);
+      if (!s.arm) noArm.set(s.bone, (noArm.get(s.bone) || 0) + w);
     }
-    const top = [...acc].sort((x, y) => y[1] - x[1]).slice(0, 4);
-    const sum = top.reduce((q, [, w]) => q + w, 0) || 1;
-    const kept = top.filter(([, w]) => w / sum > 0.02);
-    const ksum = kept.reduce((q, [, w]) => q + w, 0) || 1;
-    return kept.map(([bone, w]) => ({ bone, weight: w / ksum }));
+    for (const [fa, ha] of wrists) {   // cuff rotates about the wrist, not about one of the two bones
+      const sum = (all.get(fa) || 0) + (all.get(ha) || 0);
+      if (sum > 0) { all.set(fa, sum * (1 - C.wristHand)); all.set(ha, sum * C.wristHand); }
+    }
+    const armOnly = new Map([...all].filter(([b]) => armBones.has(b)));
+    const nAll = norm(all);
+    const share = nAll.reduce((q, [b, w]) => q + (lowBones.has(b) ? w : 0), 0);
+    return { v, noArm, armOnly, nAll, share };
+  });
+
+  // ── Sleeve vertices, found through the mesh ───────────────────────────────────
+  // Distance to the arm cannot tell a cuff from the skirt beside it (robe001 cuffs stand 0.03-0.21 from
+  // the arm axis), the mesh can: a sleeve is one connected group, a skirt vertex next to a cuff is a
+  // group of 1-2.
+  const nbr = vertsModel.map(() => new Set());
+  const par = pre.map((_, i) => i);
+  const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  for (const fc of faces || []) for (let j = 0; j < 3; j++) {
+    const a = fc.v[j], b = fc.v[(j + 1) % 3];
+    if (!nbr[a] || !nbr[b]) continue;
+    nbr[a].add(b); nbr[b].add(a);
+    if (pre[a].share >= C.shareLo && pre[b].share >= C.shareLo) par[find(a)] = find(b);
+  }
+  const groupSize = new Map();
+  pre.forEach((p, i) => { if (p.share >= C.shareLo) { const r = find(i); groupSize.set(r, (groupSize.get(r) || 0) + 1); } });
+  const member = pre.map((p, i) => p.share >= C.shareLo && groupSize.get(find(i)) >= C.minGroup);
+  for (let pass = 0; pass < 2; pass++) {   // holes: own share ~0 because the hip capsule is close (robe001 v181)
+    const add = [];
+    member.forEach((m, i) => { if (!m && nbr[i].size && [...nbr[i]].filter(j => member[j]).length >= C.holeFraction * nbr[i].size) add.push(i); });
+    add.forEach(i => { member[i] = true; });
+  }
+
+  // ── Pass 2: weights ───────────────────────────────────────────────────────────
+  // Sleeve factor g blends arm-only weights with the rest; the rest is capsule weights with arms
+  // faded out below the elbow. Each set is normalised first: scaling raw weights would not help,
+  // a vertex inside a capsule weighs ~1e8 and would still win.
+  const res = pre.map((p, i) => {
+    const nb = [...nbr[i]];
+    const nbMean = nb.length ? nb.reduce((q, j) => q + pre[j].share, 0) / nb.length : p.share;
+    const share = member[i] ? C.shareHi : nbMean;
+    const g = C.follow * smoothstep((share - C.shareLo) / (C.shareHi - C.shareLo));
+    const f = fade(p.v.z), acc = new Map();
+    for (const [b, w] of p.nAll)        acc.set(b, (acc.get(b) || 0) + w * f * (1 - g));
+    for (const [b, w] of norm(p.noArm)) acc.set(b, (acc.get(b) || 0) + w * (1 - f) * (1 - g));
+    if (g > 0) for (const [b, w] of norm(p.armOnly)) acc.set(b, (acc.get(b) || 0) + w * g);
+    const kept = top4(acc).filter(o => o.weight > 0.02);
+    const ksum = kept.reduce((q, o) => q + o.weight, 0) || 1;
+    return kept.map(o => ({ bone: o.bone, weight: o.weight / ksum }));
+  });
+
+  // ── Smoothing of the sleeve weights ───────────────────────────────────────────
+  return res.map((w, i) => {
+    const nbs = member[i] ? [...nbr[i]].filter(j => member[j]) : [];
+    if (C.smooth <= 0 || !nbs.length) return w;
+    const acc = new Map();
+    for (const { bone, weight } of w) acc.set(bone, (acc.get(bone) || 0) + weight * (1 - C.smooth));
+    for (const j of nbs) for (const { bone, weight } of res[j]) acc.set(bone, (acc.get(bone) || 0) + weight * C.smooth / nbs.length);
+    return top4(acc);
   });
 }
 
@@ -671,6 +767,77 @@ async function loadGroupFromHandles(entries, cols, rows) {
 // ─────────────────────────────────────────────
 //  Supermodel Animation Merge
 // ─────────────────────────────────────────────
+// ─────────────────────────────────────────────
+//  Supermodel chain  (e.g. pfa0 → a_fa → a_ba)
+//  Follows setsupermodel through the loaded files. Returns the found
+//  models (nearest first) and the name of the first missing link (or null).
+// ─────────────────────────────────────────────
+function resolveSuperChain(model, parsed, extra = {}) {
+  const chain = [];
+  const seen  = new Set([model.name.toLowerCase()]);   // cycle guard
+  let cur = model;
+  for (let depth = 0; depth < 8; depth++) {
+    const smRaw = cur.supermodel || '';
+    const sm    = smRaw.toLowerCase();
+    if (!sm || sm === 'null' || seen.has(sm)) return { chain, missing: null };
+    seen.add(sm);
+    const next = parsed[sm] || Object.values(parsed).find(m => m.name.toLowerCase() === sm) || extra[sm];
+    if (!next) return { chain, missing: smRaw };
+    chain.push(next);
+    cur = next;
+  }
+  return { chain, missing: null };
+}
+
+// ─────────────────────────────────────────────
+//  Watch-folder fallback for missing supermodels
+//  Uses the folder picked via "Watch Folder" (HotReload). Works for ASCII and
+//  binary MDLs (via _readMDLHandle). Returns a parsed model or null.
+// ─────────────────────────────────────────────
+async function fetchSuperFromWatcher(name) {
+  if (typeof HotReload === 'undefined' || typeof HotReload.getMDLHandle !== 'function') return null;
+  const handle = HotReload.getMDLHandle(name);
+  if (!handle) return null;
+  const text = await _readMDLHandle(handle);
+  if (!text) return null;
+  try {
+    const m = parseMDL(text);
+    logInfoI18n('super_from_watcher', { name: m.name });
+    return m;
+  } catch (err) {
+    logWarn(handle.name + ' \u2014 ' + err.message);
+    return null;
+  }
+}
+
+// Follows the chain of `model` and fetches every missing link from the watch
+// folder into `extra` (lowercase name → parsed model). Stops at the first link
+// the watcher does not have.
+async function prefetchSuperChain(model, parsed, extra) {
+  for (let depth = 0; depth < 8; depth++) {
+    const { missing } = resolveSuperChain(model, parsed, extra);
+    if (!missing) return;
+    const m = await fetchSuperFromWatcher(missing);
+    if (!m) return;
+    extra[missing.toLowerCase()] = m;
+  }
+}
+
+// Merges superModel and all its supermodels into model (nearest first, so
+// nearer animations win — see the duplicate check in mergeAnimationsFromSupermodel).
+// Warns about the next missing link and returns its name (null = chain complete).
+function mergeSuperChain(model, superModel, parsed, extra = {}) {
+  const { chain, missing } = resolveSuperChain(superModel, parsed, extra);
+  for (const m of [superModel, ...chain]) mergeAnimationsFromSupermodel(model, m);
+  if (missing) {
+    const last = chain.length ? chain[chain.length - 1] : superModel;
+    logWarnI18n('super_pending_warn', { name: last.name, super: missing });
+    logInfoI18n('super_pending_info', { super: missing });
+    setStatus(fmt('super_pending_status', { super: missing }));
+  }
+  return missing;
+}
+
 function mergeAnimationsFromSupermodel(mainModel, superModel) {
   if (superModel.animations.length === 0) {
     logWarnI18n('super_no_anims', { name: superModel.name });
@@ -691,8 +858,11 @@ function mergeAnimationsFromSupermodel(mainModel, superModel) {
   const ownAnimNames = new Set(mainModel.animations.map(a => a.name.toLowerCase()));
   let   merged       = 0;
 
+  const haveAnims = new Set(mainModel.animations.map(a => a.name.toLowerCase()));
   for (const anim of superModel.animations) {
-    if (ownAnimNames.has(anim.name.toLowerCase())) continue;
+    const animKey = anim.name.toLowerCase();
+    if (haveAnims.has(animKey)) continue;   // nearer model already provides it
+    haveAnims.add(animKey);
     const remapped = { name: anim.name, length: anim.length, transtime: anim.transtime, nodes: {} };
     for (const [nodeName, data] of Object.entries(anim.nodes)) {
       // Root node of the supermodel → root name of the mainModel (case-insensitive)
@@ -761,7 +931,7 @@ function getNodeTexKeys(node) {
   const mtr    = mtrKey ? (mtrCache[mtrKey] || null) : null;
 
   if (mtr) {
-    for (let i = 0; i <= 5; i++) {
+    for (let i = 0; i <= 7; i++) {
       if (mtr.textures[i]) keys.add(mtr.textures[i].toLowerCase());
     }
   } else {
@@ -791,7 +961,7 @@ function getNeededTextures(model) {
     const mtr = mtrKey ? (mtrCache[mtrKey] || null) : null;
 
     if (mtr) {
-      for (let i = 0; i <= 5; i++) {
+      for (let i = 0; i <= 7; i++) {
         if (mtr.textures[i]) needed.add(mtr.textures[i].toLowerCase());
       }
     } else {
@@ -1010,7 +1180,8 @@ function loadAllMDLFiles(mdlFiles) {
   const texts = {};
   let pending = mdlFiles.length;
 
-  function onAllRead() {
+  async function onAllRead() {
+    const extra = {};   // supermodels fetched from the watch folder (kept out of `parsed`)
     // Parse all files
     const parsed = {};
     for (const [baseName, text] of Object.entries(texts)) {
@@ -1022,6 +1193,12 @@ function loadAllMDLFiles(mdlFiles) {
     }
     if (Object.keys(parsed).length === 0) return;
 
+    // Watch-folder fallback: fetch missing supermodel links (e.g. a_ba_non_combat).
+    for (const m of Object.values(parsed)) {
+      try { await prefetchSuperChain(m, parsed, extra); }
+      catch (err) { console.warn('[supermodel] watcher fallback failed:', err); }
+    }
+
     // ── Case A: load supermodel ──────────────────────────────────────
     // A model is already waiting for its supermodel.
     if (pendingSupermodel && currentModel) {
@@ -1031,8 +1208,7 @@ function loadAllMDLFiles(mdlFiles) {
         Object.values(parsed).find(m => m.name.toLowerCase() === superName);
 
       if (superModel) {
-        mergeAnimationsFromSupermodel(currentModel, superModel);
-        pendingSupermodel = null;
+        pendingSupermodel = mergeSuperChain(currentModel, superModel, parsed, extra);
         applyRestPose(currentModel);
         saveGeometryPose();
         buildAnimUI(currentModel);
@@ -1148,7 +1324,7 @@ function loadAllMDLFiles(mdlFiles) {
                   return Object.assign({}, node, {
                     type: 'skin',
                     position: pos.toArray(),
-                    vertexWeights: nwnRobeWeights(vs, skeletonModel),
+                    vertexWeights: nwnRobeWeights(vs, skeletonModel, node.faces),
                   });
                 });
                 skinRobes.push(part);
@@ -1355,15 +1531,16 @@ function loadAllMDLFiles(mdlFiles) {
 
             const superModel =
               parsed[smName] ||
-              Object.values(parsed).find(m => m.name.toLowerCase() === smName);
+              Object.values(parsed).find(m => m.name.toLowerCase() === smName) ||
+              extra[smName];
 
             if (superModel) {
               // Supermodel was among the loaded files → merge immediately
-              mergeAnimationsFromSupermodel(base, superModel);
+              const missingSuper = mergeSuperChain(base, superModel, parsed, extra);
               applyRestPose(base);
               saveGeometryPose();
               buildAnimUI(base);
-              pendingSupermodel = null;
+              pendingSupermodel = missingSuper;
               setStatus(fmt('super_anims_loaded', { name: superModel.name, n: base.animations.length }));
             } else {
               // Not yet loaded → hint, user can supply supermodel later
@@ -1479,7 +1656,8 @@ function loadAllMDLFiles(mdlFiles) {
           parsed[smName] ||
           Object.values(parsed).find(m =>
             m.name.toLowerCase() === smName &&
-            m.name.toLowerCase() !== mainModel.name.toLowerCase());
+            m.name.toLowerCase() !== mainModel.name.toLowerCase()) ||
+          extra[smName];
       }
     }
 
@@ -1492,11 +1670,11 @@ function loadAllMDLFiles(mdlFiles) {
 
     // Apply supermodel animations directly
     if (superModelCandidate) {
-      mergeAnimationsFromSupermodel(mainModel, superModelCandidate);
+      const missingSuper = mergeSuperChain(mainModel, superModelCandidate, parsed, extra);
       applyRestPose(mainModel);
       saveGeometryPose();
       buildAnimUI(mainModel);
-      pendingSupermodel = null;
+      pendingSupermodel = missingSuper;
       refreshBBox();
 
     } else if (mainModel.supermodel &&
