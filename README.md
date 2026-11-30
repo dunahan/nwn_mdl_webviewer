@@ -363,7 +363,7 @@ nwn-mdl-webviewer/
 - Export to glTF / OBJ is not yet implemented
 - Secondary UV stages (`tverts1`/`tverts2`/`tverts3`) are parsed but not rendered — lightmapped or detail-texture surfaces display using the primary UV layout only; the log panel and Node Inspector flag affected nodes
 - `reference` nodes are detected but the referenced sub-model is not loaded — the node shows as a wireframe marker instead of the actual referenced geometry; the log panel and Node Inspector flag affected nodes with the target model's name
-- Rigid robes (`robe001`/`robe002`) are skinned with weights the viewer generates from the skeleton geometry — a close approximation, not the game's own rule
+- Rigid robes (`robe001`/`robe002`) are skinned with weights the viewer generates from the skeleton geometry (sleeves follow the arms, the skirt stays on the body) — a close approximation tuned on these two robes, not the game's own rule; see [docs/ROBE_SKINNING.md](docs/ROBE_SKINNING.md)
 - Bezier keys other than `positionbezierkey`/`scalebezierkey` are interpolated linearly; `orientationbezierkey` is not evaluated as a curve
 - Lightning emitters are drawn as a static beam (no fractal shape, no flicker)
 - Newer Three.js builds require **WebGL 2**; browsers or GPU drivers without it cannot start the viewer
