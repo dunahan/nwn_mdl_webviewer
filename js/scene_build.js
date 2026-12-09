@@ -296,7 +296,7 @@ function buildScene(model) {
   // the authored values are used directly and these limits are NOT applied.
   const _cls = (model.classification || '').toLowerCase();
   const _isTileOrEnv = _cls === 'tile' || _cls === 'door' ||
-                       _cls === 'placeable' || _cls === 'effect';
+                       _cls === 'placeable' || _cls === 'effect' || _cls === 'effects';
   // FIX: Max metalness for non-authored (Phong-derived) path.
   //   Tile/Door/Placeable/Effect → 0.12  (wood, stone, plaster: near-zero metalness)
   //   Character / other          → 0.30  (may have armour, still capped below 0.35)
@@ -649,6 +649,13 @@ function buildScene(model) {
         const backMesh = new THREE.Mesh(geo, backMat);
         backMesh.userData.isBackface = true;
         obj.add(backMesh);
+      }
+
+      // MDL-MESH-066: render 0 is never drawn by the engine. material.visible (not obj.visible)
+      // keeps child nodes visible; wireframe/back-face children are hidden with it.
+      if (node.render === 0) {
+        mesh.material.visible = false;
+        obj.children.forEach(c => { if (c.material) c.material.visible = false; });
       }
 
       totalVerts += node.verts.length;
