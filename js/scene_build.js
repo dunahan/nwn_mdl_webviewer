@@ -363,17 +363,19 @@ function buildScene(model) {
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       geo.setAttribute('uv',       new THREE.BufferAttribute(uvs, 2));
       
-      // Priority: SG-Normals > MDL-Normals > computeVertexNormals (Fallback)
-      // NWN MDL files almost always have hasNormals=true, so computeSGNormals
-      // must not hang in the else branch, otherwise it will never be called.
+      // MDL-MESH-030: normals given in the file are kept as written; only a mesh WITHOUT
+      // normals gets them computed from the smoothing groups (MDL-MESH-031).
+      // Priority: MDL-Normals > SG-Normals > computeVertexNormals (fallback).
+      // (cleanmodels output often has all faces in smoothing group 0 plus real normals —
+      //  SG normals would shade those flat.)
       const hasSmoothGroups = node.faces.some(f => typeof f.sg === 'number');
-      if (hasSmoothGroups) {
-        geo.setAttribute('normal', new THREE.BufferAttribute(computeSGNormals(node), 3));
-      } else if (hasNormals) {
+      if (hasNormals) {
         geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      } else if (hasSmoothGroups) {
+        geo.setAttribute('normal', new THREE.BufferAttribute(computeSGNormals(node), 3));
       } else {
         geo.computeVertexNormals();
-      }      
+      }
 
       // Save base UVs — needed when changing animations (resetToPose),
       // so animmesh nodes can return to their base state.
