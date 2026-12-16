@@ -5,7 +5,7 @@ Diese Anleitung erklärt die Verwendung des **NWN MDL Viewers** für Neverwinter
 > **Live-Version:** [dunahan.github.io/nwn_mdl_webviewer](https://dunahan.github.io/nwn_mdl_webviewer/)  
 > **Projekt und Quellcode:** [github.com/dunahan/nwn_mdl_webviewer](https://github.com/dunahan/nwn_mdl_webviewer)
 
-Die Grafiken in dieser Anleitung sind **schematische Illustrationen der Oberfläche**. Sie dienen zur Orientierung und sind keine Screenshots der laufenden Anwendung. Beschriftungen können je nach gewählter Sprache (Deutsch/Englisch) leicht abweichen.
+Die Bilder in dieser Anleitung sind **Screenshots des tatsächlich laufenden NWN MDL Viewers**, die aus einer realen Anwendungssitzung stammen. Die Oberfläche ist auf den Screenshots auf Englisch eingestellt; bei Auswahl der deutschen Oberfläche können Beschriftungen entsprechend übersetzt sein. Die Aufnahmen zeigen konkrete Zustände und können sich bei späteren Programmversionen geringfügig unterscheiden.
 
 ## Inhalt
 
@@ -35,6 +35,10 @@ Am einfachsten verwendest Du den Viewer direkt über GitHub Pages:
 3. Ziehe eine `.mdl`-Datei auf die markierte Ablagefläche oder klicke dort, um Dateien auszuwählen.
 4. Füge möglichst auch die zum Modell gehörenden Texturen hinzu.
 5. Drehe und zoome das Modell mit der Maus.
+
+![Der NWN MDL Viewer direkt nach dem Öffnen, bevor ein Modell geladen wurde](images/screenshots/01-empty-viewer.jpg)
+
+*Abbildung: Das initiale Viewer-Fenster. Die Dateiablage befindet sich links in der Seitenleiste; der Hauptbereich ist bereit, ein Modell anzuzeigen.*
 
 Eine Installation und ein lokaler Webserver sind für die normale Browser-Verwendung nicht erforderlich. Der Viewer kann auch binäre, kompilierte `.mdl`-Dateien direkt im Browser dekompilieren.
 
@@ -72,7 +76,9 @@ Du kannst mehrere Dateien gleichzeitig auswählen oder gemeinsam in den Viewer z
 3. Alternativ klickst Du auf **„MDL + Texturen ablegen“** und markierst die Dateien im Dateiauswahldialog.
 4. Warte, bis die Statuszeile meldet, dass das Modell geladen wurde.
 
-![Schematischer Ablauf zum Laden von Modellen](images/02-dateien-laden.png)
+![Die Ablagefläche des Viewers zum Laden von MDL-Dateien und Texturen](images/screenshots/02-file-drop-zone.jpg)
+
+*Abbildung: Die tatsächliche Dateiablage. Du kannst sie anklicken, um den Dateiauswahldialog zu öffnen, oder mehrere Dateien gemeinsam darauf ziehen.*
 
 ### Binäre MDL-Dateien
 
@@ -88,9 +94,11 @@ Für korrekt positionierte und animierbare Charakterteile wird das passende Basi
 
 ## 3. Die Oberfläche im Überblick
 
-Die Oberfläche besteht im Wesentlichen aus der linken Seitenleiste und dem großen 3D-Viewport. Die folgende Übersicht zeigt die wichtigsten Funktionsgruppen.
+Die Oberfläche besteht im Wesentlichen aus der linken Seitenleiste und dem großen 3D-Viewport. Der folgende Screenshot zeigt den Viewer mit einem geladenen Charaktermodell sowie geöffneter Texturübersicht und Szenen-Graph.
 
-![Schematische Übersicht der Viewer-Oberfläche](images/01-oberflaeche.png)
+![NWN MDL Viewer mit geladenem Drachenmodell, Seitenleiste, Texturliste, Szenen-Graph und 3D-Viewport](images/screenshots/03-model-loaded.jpg)
+
+*Abbildung: Der laufende Viewer nach dem Laden eines mehrteiligen Charaktermodells. In der Seitenleiste befinden sich Modellinformationen und Szenen-Graph; im 3D-Viewport wird das zusammengesetzte Modell angezeigt.*
 
 | Bereich | Funktion |
 |---|---|
@@ -105,6 +113,10 @@ Die Oberfläche besteht im Wesentlichen aus der linken Seitenleiste und dem gro�
 | Status und Log | Ladefortschritt, Hinweise, Warnungen und Fehler einsehen. |
 
 Die Seitenleiste lässt sich über die Schaltfläche am linken Rand ein- und ausblenden. So steht bei Bedarf mehr Platz für die 3D-Ansicht zur Verfügung.
+
+![Der Viewer mit eingeklappter Seitenleiste und vergrößertem 3D-Viewport](images/screenshots/04-collapsed-sidebar.jpg)
+
+*Abbildung: Die eingeklappte Seitenleiste gibt mehr Platz für den 3D-Viewport frei.*
 
 ## 4. Kamera und Darstellung
 
@@ -149,11 +161,14 @@ Der Szenen-Graph listet die einzelnen Bestandteile eines Modells hierarchisch au
 
 Klicke auf den Namen eines Nodes im Szenen-Graph. Dadurch wird der Node ausgewählt und das Fenster **Node Inspector** geöffnet. Es zeigt – abhängig vom Node-Typ – Eigenschaften wie Typ, übergeordneten Node, Vertex- und Face-Anzahl, Textur/Bitmap, Position sowie Material- und Beleuchtungswerte.
 
+![Node Inspector mit dem Mesh BADGER THORAX und seinen Eigenschaften](images/screenshots/12-node-inspector.webp)
+
+*Das Beispiel zeigt das ausgewählte Mesh `BADGER THORAX`. Der Inspector meldet unter anderem den Typ (`trimesh`), den Parent-Node, Vertex- und Face-Anzahl, die Bitmap (`c_badger`), Position, Diffuse-Farbe und Alpha-Wert. Das ausgewählte Mesh ist im 3D-Viewport hervorgehoben.*
+
 Alternativ kannst Du im 3D-Viewport mit **Strg+Klick** (macOS: **Cmd+Klick**) direkt ein Mesh auswählen. Das ausgewählte Mesh wird hervorgehoben. Mit Strg-/Cmd-Klick auf eine freie Stelle kannst Du die Auswahl wieder aufheben.
 
 Das Inspector-Fenster kann verschoben und in seiner Darstellungsgröße angepasst werden.
 
-![Schematische Darstellung von Szenen-Graph und Inspektor](images/03-inspektion-animationen.png)
 
 ## 6. Animationen abspielen
 
@@ -171,6 +186,10 @@ Animationen eines benötigten Supermodels können zusammen mit dem Basisskelett 
 
 Über das Symbol **⇱** im Kopf des Animationsbereichs kannst Du das Panel aus der Seitenleiste lösen und als frei positionierbares Fenster anzeigen. Mit **⇲** wird es wieder angedockt. Die Position und der angedockte Zustand werden im Browser gespeichert.
 
+![Das abgekoppelte Animationsfenster mit Animationsauswahl, Wiedergabesteuerung, Zeitleiste und Geschwindigkeitswahl](images/screenshots/05-floating-animation-panel.jpg)
+
+*Abbildung: Das aus der Seitenleiste gelöste Animationsfenster.*
+
 ## 7. PLT-Farben anpassen
 
 PLT-Dateien sind BioWare-Palette-Texturen. Sie enthalten mehrere unabhängig einfärbbare Ebenen, die vor allem bei NWN-Charakteren verwendet werden.
@@ -187,6 +206,10 @@ Lade die passende `.plt`-Datei zusammen mit dem Modell. Im Bereich **PLT Layers*
 | Tattoo 1 / Tattoo 2 | Tätowierungs-Farbkanäle |
 
 Die Farbwahl wird auf die betroffenen Modellteile angewendet. Je nach Modell und verwendeter PLT-Textur sind nicht alle Ebenen sichtbar oder belegt.
+
+![Das abgekoppelte PLT-Layers-Panel mit den verfügbaren Farb-Ebenen eines Modellteils](images/screenshots/06-plt-layers.jpg)
+
+*Abbildung: Das PLT-Layers-Panel. Der Screenshot zeigt die für das ausgewählte Charakterteil verfügbaren Palette-Ebenen.*
 
 Auch das PLT-Panel kann über **⇱** aus der Seitenleiste gelöst und mit **⇲** wieder angedockt werden.
 
@@ -235,6 +258,14 @@ Der **Set Browser** kann die INI-artige `.set`-Definition eines NWN-Tilesets ein
 
 Der Browser zeigt an, ob ein Tile verfügbar oder bereits geladen ist. Wenn eine Datei auf der Festplatte geändert wurde, kann das betroffene Tile zum erneuten Laden markiert werden.
 
+![Der Set Browser mit den Tiles eines geladenen Tilesets und der zugehörigen 3D-Geometrie](images/screenshots/09-set-browser-tiles.jpg)
+
+*Abbildung: Der Set Browser in der Kachelansicht. Im Screenshot ist außerdem die Ordnerüberwachung aktiv; die Verfügbarkeit der Tiles hängt von den Dateien im überwachten Ordner ab.*
+
+![Eine gemeinsam geladene Tile-Gruppe im 3D-Viewport und die dazu ausgewählte Gruppe im Set Browser](images/screenshots/10-set-browser-group.jpg)
+
+*Abbildung: Eine gemeinsam geladene Tile-Gruppe. Der Viewer zeigt die kombinierte Geometrie und meldet das Laden der Gruppe im Log.*
+
 > **Wichtig:** Der Set Browser benötigt die passenden MDL-Dateien in dem zuvor ausgewählten überwachten Ordner. Das Laden der `.set`-Datei allein reicht nicht aus, um fehlende Tile-Modelle zu rekonstruieren.
 
 ## 11. Texture Hot-Reload verwenden
@@ -261,6 +292,14 @@ Oben in der Seitenleiste befinden sich zwei Auswahlfelder:
 
 Ein geladenes Custom-Theme wird im Browser gespeichert und bei einem späteren Besuch in demselben Browser wiederhergestellt, sofern dessen Website-Daten nicht gelöscht wurden.
 
+![Das Sprach-Auswahlfeld mit Englisch und Deutsch](images/screenshots/07-language-menu.jpg)
+
+*Abbildung: Die Sprachauswahl.*
+
+![Das Theme-Auswahlfeld mit Default, High Contrast und Custom](images/screenshots/11-theme-menu.jpg)
+
+*Abbildung: Die Theme-Auswahl mit den verfügbaren Optionen.*
+
 ## 13. Fehlerdiagnose
 
 | Problem | Mögliche Ursache und Lösung |
@@ -276,6 +315,10 @@ Ein geladenes Custom-Theme wird im Browser gespeichert und bei einem späteren B
 ### Das Log öffnen
 
 Unten im Viewer befindet sich die Statuszeile. Klicke auf das kleine Dreieck bzw. die Log-Schaltfläche, um das Log ein- oder auszublenden. Ein Fehler öffnet das Log automatisch; Warnungen werden zusätzlich über den Zähler signalisiert.
+
+![Das Log-Panel des Viewers mit Informationsmeldungen und Warnungen](images/screenshots/08-error-log.jpg)
+
+*Abbildung: Das Log-Panel. Meldungen zu fehlenden Texturen oder benötigten Supermodel-Dateien helfen bei der Diagnose unvollständig geladener Modelle.*
 
 ## 14. Unterstützte Dateiformate und Grenzen
 

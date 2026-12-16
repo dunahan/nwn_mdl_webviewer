@@ -5,7 +5,7 @@ This guide explains how to use the **NWN MDL Viewer** for Neverwinter Nights 1: 
 > **Live version:** [dunahan.github.io/nwn_mdl_webviewer](https://dunahan.github.io/nwn_mdl_webviewer/)  
 > **Project and source code:** [github.com/dunahan/nwn_mdl_webviewer](https://github.com/dunahan/nwn_mdl_webviewer)
 
-The illustrations in this guide are **schematic representations of the interface**. They are provided as visual aids and are not screenshots of the running application. Labels may differ slightly depending on the selected interface language.
+The images in this guide are **screenshots of the running NWN MDL Viewer**, supplied from an actual viewer session. The interface in these screenshots is set to English; labels may be translated when the German interface is selected. The screenshots illustrate specific states and may differ slightly from later application versions.
 
 ## Contents
 
@@ -35,6 +35,10 @@ The easiest way to use the viewer is directly through GitHub Pages:
 3. Drag an `.mdl` file onto the highlighted drop zone, or click the drop zone to browse for files.
 4. Include the textures belonging to the model whenever possible.
 5. Use the mouse to rotate and zoom the model.
+
+![The NWN MDL Viewer after opening, before a model has been loaded](images/screenshots/01-empty-viewer.jpg)
+
+*Figure: The initial viewer window. The drop zone is in the left sidebar; the main viewport is ready to display a model.*
 
 No installation or local web server is required for normal browser use. The viewer can also decompile compiled binary `.mdl` files directly in the browser.
 
@@ -72,7 +76,9 @@ You can select multiple files at once or drag them into the viewer together. Thi
 3. Alternatively, click **“Drop MDL + Textures here”** and select the files in the file picker.
 4. Wait until the status bar reports that the model has loaded.
 
-![Schematic workflow for loading models](images/en/02-load-files.png)
+![The viewer's file drop zone, ready to accept MDL files and textures](images/screenshots/02-file-drop-zone.jpg)
+
+*Figure: The actual file drop zone. You can click it to open the file picker or drag multiple files onto it.*
 
 ### Binary MDL Files
 
@@ -88,9 +94,11 @@ The appropriate base skeleton is required to position and animate character part
 
 ## 3. Interface Overview
 
-The interface mainly consists of the sidebar on the left and the large 3D viewport. The illustration below shows the main functional areas.
+The interface mainly consists of the sidebar on the left and the large 3D viewport. The screenshot below shows the viewer with a character model loaded, its texture list and Scene Graph visible.
 
-![Schematic overview of the viewer interface](images/en/01-interface.png)
+![NWN MDL Viewer with a dragon model loaded, showing the sidebar, texture list, Scene Graph and 3D viewport](images/screenshots/03-model-loaded.jpg)
+
+*Figure: The running viewer after loading a multi-part character model. The sidebar contains model information and the Scene Graph; the 3D viewport displays the assembled model.*
 
 | Area | Purpose |
 |---|---|
@@ -105,6 +113,10 @@ The interface mainly consists of the sidebar on the left and the large 3D viewpo
 | Status and Log | Check loading progress, information messages, warnings, and errors. |
 
 Use the button at the left edge to collapse or expand the sidebar. This provides more room for the 3D view when needed.
+
+![The viewer with its sidebar collapsed to provide more room for the viewport](images/screenshots/04-collapsed-sidebar.jpg)
+
+*Figure: The sidebar in its collapsed state. The main viewport receives more screen space.*
 
 ## 4. Camera and Display Controls
 
@@ -149,11 +161,14 @@ The Scene Graph lists the individual components of a model in a hierarchy. Depen
 
 Click a node's name in the Scene Graph. The node is selected and the **Node Inspector** panel opens. Depending on the node type, it displays properties such as node type, parent node, vertex and face counts, texture/bitmap, position, and material or lighting values.
 
+![Node Inspector showing the BADGER THORAX mesh and its properties](images/screenshots/12-node-inspector.webp)
+
+*The example shows the selected `BADGER THORAX` mesh. The Inspector reports its type (`trimesh`), parent, vertex and face counts, bitmap (`c_badger`), position, diffuse colour, and alpha value. The selected mesh is highlighted in the 3D viewport.*
+
 You can also select a mesh directly in the 3D viewport using **Ctrl+Click** (on macOS: **Cmd+Click**). The selected mesh is highlighted. Ctrl/Cmd-click an empty area to clear the selection.
 
 The Inspector panel can be moved and its display size can be adjusted.
 
-![Schematic view of the Scene Graph and Node Inspector](images/en/03-inspector-animations.png)
 
 ## 6. Playing Animations
 
@@ -171,6 +186,10 @@ Animations from a required supermodel can be used together with the base skeleto
 
 Click the **⇱** icon in the Animations panel header to detach it from the sidebar and turn it into a freely movable window. Click **⇲** to dock it again. The panel's position and docked/floating state are saved in the browser.
 
+![The detached Animations panel with animation selector, playback controls, timeline and speed presets](images/screenshots/05-floating-animation-panel.jpg)
+
+*Figure: The Animations panel detached from the sidebar.*
+
 ## 7. Adjusting PLT Colors
 
 PLT files are BioWare palette textures. They contain several independently colorizable layers and are primarily used for NWN character models.
@@ -187,6 +206,10 @@ Load the matching `.plt` file together with the model. You can adjust the availa
 | Tattoo 1 / Tattoo 2 | Tattoo color channels |
 
 The selected colors are applied to the affected model parts. Depending on the model and its PLT texture, some layers may not be visible or used.
+
+![The floating PLT Layers panel showing the available color layers for a model part](images/screenshots/06-plt-layers.jpg)
+
+*Figure: The PLT Layers panel. The screenshot shows the palette layers available for the selected character part.*
 
 The PLT panel can also be detached from the sidebar using **⇱** and docked again using **⇲**.
 
@@ -235,6 +258,14 @@ The **Set Browser** reads the INI-style `.set` definition of an NWN tileset and 
 
 The browser indicates whether a tile is available or already loaded. If a file on disk changes, the affected tile can be marked for reloading.
 
+![The Set Browser displaying tiles from a loaded tileset alongside the corresponding 3D geometry](images/screenshots/09-set-browser-tiles.jpg)
+
+*Figure: The Set Browser in tile view. The screenshot also shows Watch Folder active; tile availability is linked to files in the watched folder.*
+
+![A tileset group loaded into the 3D viewport, with the corresponding group selected in the Set Browser](images/screenshots/10-set-browser-group.jpg)
+
+*Figure: A group of tiles loaded together. The viewer displays the combined geometry and reports the group load in the log.*
+
 > **Important:** The Set Browser requires the corresponding MDL files to be present in the folder selected for watching. Loading the `.set` file alone is not enough to reconstruct missing tile models.
 
 ## 11. Using Texture Hot-Reload
@@ -261,6 +292,14 @@ Two drop-down lists are located at the top of the sidebar:
 
 A loaded custom theme is stored in the browser and restored on a later visit in the same browser, unless the website data has been cleared.
 
+![The language selector showing English and German](images/screenshots/07-language-menu.jpg)
+
+*Figure: The language selector.*
+
+![The theme selector showing Default, High Contrast and Custom options](images/screenshots/11-theme-menu.jpg)
+
+*Figure: The theme selector and its available options.*
+
 ## 13. Troubleshooting
 
 | Problem | Possible cause and solution |
@@ -276,6 +315,10 @@ A loaded custom theme is stored in the browser and restored on a later visit in 
 ### Opening the Log
 
 The status bar is at the bottom of the viewer. Click the small triangle or log control to show or hide the log. Errors open the log automatically; warnings are also indicated by the counter.
+
+![The viewer's log panel showing informational messages and warnings](images/screenshots/08-error-log.jpg)
+
+*Figure: The log panel. Messages include missing textures and required supermodel files, which can help diagnose an incomplete model load.*
 
 ## 14. Supported File Formats and Limitations
 
