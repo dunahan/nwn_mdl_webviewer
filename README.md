@@ -208,6 +208,11 @@ The Tauri desktop build lives in [nwn_mdl_viewer_tauri](https://github.com/dunah
 
 If the viewer shows *"Viewer failed to start"* (no WebGL 2, blocked module loading), open `diagnose.html` — it checks the prerequisites and produces a result you can paste into an issue.
 
+### User Guides
+For getting started with the viewer, there is a user guide available in English and German.
+- [User Guide (En)](docs/USER_GUIDE_EN.md)
+- [User Guide (De)](docs/USER_GUIDE_DE.md)
+
 ---
 
 ## 📁 File Formats Supported
