@@ -296,7 +296,7 @@ function buildScene(model) {
   // the authored values are used directly and these limits are NOT applied.
   const _cls = (model.classification || '').toLowerCase();
   const _isTileOrEnv = _cls === 'tile' || _cls === 'door' ||
-                       _cls === 'placeable' || _cls === 'effect';
+                       _cls === 'placeable' || _cls === 'effect' || _cls === 'effects';
   // FIX: Max metalness for non-authored (Phong-derived) path.
   //   Tile/Door/Placeable/Effect → 0.12  (wood, stone, plaster: near-zero metalness)
   //   Character / other          → 0.30  (may have armour, still capped below 0.35)
@@ -363,17 +363,19 @@ function buildScene(model) {
       geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
       geo.setAttribute('uv',       new THREE.BufferAttribute(uvs, 2));
       
-      // Priority: SG-Normals > MDL-Normals > computeVertexNormals (Fallback)
-      // NWN MDL files almost always have hasNormals=true, so computeSGNormals
-      // must not hang in the else branch, otherwise it will never be called.
+      // MDL-MESH-030: normals given in the file are kept as written; only a mesh WITHOUT
+      // normals gets them computed from the smoothing groups (MDL-MESH-031).
+      // Priority: MDL-Normals > SG-Normals > computeVertexNormals (fallback).
+      // (cleanmodels output often has all faces in smoothing group 0 plus real normals —
+      //  SG normals would shade those flat.)
       const hasSmoothGroups = node.faces.some(f => typeof f.sg === 'number');
-      if (hasSmoothGroups) {
-        geo.setAttribute('normal', new THREE.BufferAttribute(computeSGNormals(node), 3));
-      } else if (hasNormals) {
+      if (hasNormals) {
         geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      } else if (hasSmoothGroups) {
+        geo.setAttribute('normal', new THREE.BufferAttribute(computeSGNormals(node), 3));
       } else {
         geo.computeVertexNormals();
-      }      
+      }
 
       // Save base UVs — needed when changing animations (resetToPose),
       // so animmesh nodes can return to their base state.
@@ -437,26 +439,21 @@ function buildScene(model) {
 
       if (hasParsedTangents) {
         // Unroll tangents into flat array (Face-Vertex order like positions/normals).
-        // Three.js expects vec4: [tx, ty, tz, w] — w = Handedness (+1 / -1).
-        // w = sign(dot(cross(N, T), B))
+        // File rows are [tx, ty, tz, w] (w = engine handedness, MDL-MESH-043/044).
+        // Three.js wants vec4 [tx, ty, tz, w] with B = cross(N, T) * w. The viewer flips V
+        // (1 - v), which mirrors the bitangent, so w is negated. Checked against
+        // pmh0_head001 (544/544 vertices: file w == -w from Three's own computeTangents).
         const tangentArr = new Float32Array(node.faces.length * 3 * 4);
         for (let fi = 0; fi < node.faces.length; fi++) {
           const face = node.faces[fi];
           for (let fk = 0; fk < 3; fk++) {
-            const vi = face.v[fk];
-            const tg = node.tangents[vi];
+            const tg = node.tangents[face.v[fk]];
             if (!tg) continue;
-            const [tx, ty, tz, bx, by, bz, nx, ny, nz] = tg;
-            // cross(N, T)
-            const cx = ny * tz - nz * ty;
-            const cy = nz * tx - nx * tz;
-            const cz = nx * ty - ny * tx;
-            const w = (cx * bx + cy * by + cz * bz) >= 0 ? 1 : -1;
             const base = (fi * 3 + fk) * 4;
-            tangentArr[base + 0] = tx;
-            tangentArr[base + 1] = ty;
-            tangentArr[base + 2] = tz;
-            tangentArr[base + 3] = w;
+            tangentArr[base + 0] = tg[0];
+            tangentArr[base + 1] = tg[1];
+            tangentArr[base + 2] = tg[2];
+            tangentArr[base + 3] = tg[3] > 0 ? -1 : 1;
           }
         }
         geo.setAttribute('tangent', new THREE.BufferAttribute(tangentArr, 4));
@@ -649,6 +646,13 @@ function buildScene(model) {
         const backMesh = new THREE.Mesh(geo, backMat);
         backMesh.userData.isBackface = true;
         obj.add(backMesh);
+      }
+
+      // MDL-MESH-066: render 0 is never drawn by the engine. material.visible (not obj.visible)
+      // keeps child nodes visible; wireframe/back-face children are hidden with it.
+      if (node.render === 0) {
+        mesh.material.visible = false;
+        obj.children.forEach(c => { if (c.material) c.material.visible = false; });
       }
 
       totalVerts += node.verts.length;

@@ -279,7 +279,9 @@ function parseNode(lines, start) {
     name: hdr[2] || 'node',
     parent: 'NULL',
     position: [0, 0, 0],
-    orientation: [0, 0, 0, 1],  // quaternion x y z w
+    // FIX (MDL-ASCII-032): the engine turns a zero axis into +X, so the old default
+    // [0,0,0,1] would now mean "1 rad around X". Angle 0 = identity.
+    orientation: [0, 0, 0, 0],  // axis-angle x y z angle
     scale: 1,
     bitmap: '',
     materialname: '',
@@ -290,10 +292,11 @@ function parseNode(lines, start) {
     // visibility only, not yet consumed by scene_build.js. See node-detail
     // panel / log hint in ui.js.
     tverts1: [], tverts2: [], tverts3: [],
-    ambient: [0.2, 0.2, 0.2],
-    diffuse: [0.8, 0.8, 0.8],
+    // FIX (MDL-MESH-060): engine defaults for meshes without these lines
+    ambient: [1, 1, 1],
+    diffuse: [1, 1, 1],
     specular: [0, 0, 0],
-    shininess: 0,
+    shininess: 1,
     render: 1,
     alpha: 1.0,
     selfIllumColor: null, // [r,g,b] or null — only for EFFECT nodes
@@ -352,6 +355,8 @@ function parseNode(lines, start) {
 
   function tok(idx) { return lines[idx].trim().split(/\s+/).filter(x => x.length > 0); }
   function num(s) { const v = parseFloat(s); return isNaN(v) ? 0 : v; }
+  // FIX: `parseInt(x) || default` made an explicit 0 unsettable (lightpriority 0, fadinglight 0).
+  function intOr(s, def) { const v = parseInt(s); return isNaN(v) ? def : v; }
 
   let i = start + 1;
   while (i < lines.length) {
@@ -373,6 +378,8 @@ function parseNode(lines, start) {
       if (!isNaN(idx)) {
         const val = (t[1] || '').toLowerCase();
         node.textures[idx] = (val === 'null' || val === '') ? null : val;
+        // FIX (keywords.yaml): texture0 is the same slot as bitmap.
+        if (idx === 0 && node.textures[0]) node.bitmap = node.textures[0];
       }
     }
     else if (k === 'renderhint') {
@@ -384,10 +391,19 @@ function parseNode(lines, start) {
     else if (k === 'shininess')         node.shininess = num(t[1]);
     else if (k === 'render') {
       if (node.type === 'emitter') node.renderMode = t[1] || '';
-      else node.render = parseInt(t[1]) || 0;
+      else {
+        // MDL-ASCII-041: %d, else TRUE/FALSE words, else the field keeps its value (default 1).
+        // Matters now that render 0 hides meshes: 'render yes' must not hide.
+        const rv = parseInt(t[1]);
+        if (!isNaN(rv)) node.render = rv;
+        else if (/^true$/i.test(t[1] || ''))  node.render = 1;
+        else if (/^false$/i.test(t[1] || '')) node.render = 0;
+      }
     }
     else if (k === 'alpha')             node.alpha = num(t[1]);
-    else if (k === 'selfillumcolor' || k === 'setfillumcolor')    node.selfIllumColor = [num(t[1]), num(t[2]), num(t[3])];
+    // FIX (MDL-ASCII-070): 'setfillumcolor' (misspelling) is NOT read by the engine —
+    // the game shows no self-illumination for it, so the viewer must not either.
+    else if (k === 'selfillumcolor')    node.selfIllumColor = [num(t[1]), num(t[2]), num(t[3])];
     else if (k === 'tilefade')          node.tilefade = parseInt(t[1]) || 0;
     else if (k === 'transparencyhint')  node.transparencyhint = parseInt(t[1]) || 0;
     // ── Emitter-Properties ──────────────────────────────────────────────
@@ -432,12 +448,14 @@ function parseNode(lines, start) {
     else if (k === 'isdynamic')                              node.lightIsDynamic     = parseInt(t[1]) || 0;
     else if (k === 'ndynamictype')                           node.lightNDynamicType  = parseInt(t[1]) || 0;
     else if (k === 'affectdynamic')                          node.lightAffectDynamic = parseInt(t[1]) || 0;
-    else if (k === 'lightpriority')                          node.lightPriority      = parseInt(t[1]) || 5;
-    else if (k === 'fadinglight')                            node.lightFadingLight   = parseInt(t[1]) || 1;
+    else if (k === 'lightpriority')                          node.lightPriority      = intOr(t[1], 5);
+    else if (k === 'fadinglight')                            node.lightFadingLight   = intOr(t[1], 1);
     else if (k === 'shadow'        && node.type === 'light') node.lightShadow        = parseInt(t[1]) || 0;
     else if (k === 'generateflare')                          node.lightGenerateFlare = parseInt(t[1]) || 0;
     else if (k === 'flareradius')                            node.lightFlareRadius   = num(t[1]);
     else if (k === 'verts') {
+      // FIX (MDL-ASCII-054): a second verts list REPLACES the first (tn_sdoor_02).
+      node.verts = [];
       const count = parseInt(t[1]) || 0;
       for (let j = 0; j < count; j++) {
         i++;
@@ -446,6 +464,8 @@ function parseNode(lines, start) {
         if (vt.length >= 3) node.verts.push([num(vt[0]), num(vt[1]), num(vt[2])]);
       }
     } else if (k === 'tverts') {
+      // FIX (MDL-ASCII-054): a second tverts list REPLACES the first.
+      node.tverts = [];
       const count = parseInt(t[1]) || 0;
       for (let j = 0; j < count; j++) {
         i++;
@@ -473,25 +493,21 @@ function parseNode(lines, start) {
         if (vt.length >= 3) node.normals.push([num(vt[0]), num(vt[1]), num(vt[2])]);
       }
     } else if (k === 'tangents') {
-      // Per vertex: tx ty tz  bx by bz  nx ny nz  (Tangent, Binormal, Normal — 3 floats each)
+      // MDL-ASCII-053: one row per vertex "x y z w" (w = handedness ±1), as cleanmodels
+      // and NWNUnity write it. Rows of another width are skipped → computeTangents fallback.
       const count = parseInt(t[1]) || 0;
       for (let j = 0; j < count; j++) {
         i++;
         if (i >= lines.length) break;
         const vt = tok(i);
-        if (vt.length >= 9) node.tangents.push([
-          num(vt[0]), num(vt[1]), num(vt[2]),  // T  — Tangents
-          num(vt[3]), num(vt[4]), num(vt[5]),  // B  — Binormals
-          num(vt[6]), num(vt[7]), num(vt[8]),  // N  — Normale (in Tangent-Space)
-        ]);
+        if (vt.length === 4) node.tangents.push([num(vt[0]), num(vt[1]), num(vt[2]), num(vt[3])]);
       }
     } else if (k === 'faces') {
       const count = parseInt(t[1]) || 0;
-      // FIX: animmesh exporters sometimes write the faces block twice for the
-      // same node — only the first occurrence is valid, the rest is a known
-      // MAX exporter bug (see nwn-mdl-format.md, Subtlety #8). Skip parsing
-      // (but still advance the line index) if this animmesh already has faces.
-      const skipDup = node.type === 'animmesh' && node.faces.length > 0;
+      // FIX (MDL-ASCII-054): a second faces list is IGNORED (first one is kept) — for every
+      // node type, not only animmesh (known MAX exporter bug, see nwn-mdl-format.md #8).
+      // The lines are still skipped so the line index stays correct.
+      const skipDup = node.faces.length > 0;
       for (let j = 0; j < count; j++) {
         i++;
         if (i >= lines.length) break;
@@ -528,7 +544,8 @@ function parseNode(lines, start) {
         if (i >= lines.length) break;
         const wt = tok(i);
         const pairs = [];
-        for (let w = 0; w + 1 < wt.length; w += 2) {
+        // FIX (MDL-SKIN-002): the engine reads only the first four pairs of a row.
+        for (let w = 0; w + 1 < wt.length && w < 8; w += 2) {
           const bone   = wt[w];
           const weight = parseFloat(wt[w + 1]) || 0;
           if (bone && weight > 0) pairs.push({ bone, weight });
@@ -547,10 +564,13 @@ function parseNode(lines, start) {
 //  NOT as Quaternion-XYZW!
 // ─────────────────────────────────────────────
 function axisAngleToQuat(ax, ay, az, angle) {
-  const len = Math.sqrt(ax*ax + ay*ay + az*az);
-  if (len < 1e-6 || Math.abs(angle) < 1e-6) {
+  if (Math.abs(angle) < 1e-6) {
     return new THREE.Quaternion(0, 0, 0, 1); // Identity
   }
+  let len = Math.sqrt(ax*ax + ay*ay + az*az);
+  // FIX (MDL-ASCII-032): the engine's Vector::Normalize turns a zero axis into (1, 0, 0),
+  // so "orientation 0 0 0 1" is a rotation of 1 rad around +X, not identity.
+  if (len < 1e-6) { ax = 1; ay = 0; az = 0; len = 1; }
   const half = angle / 2;
   const s = Math.sin(half) / len;
   return new THREE.Quaternion(ax * s, ay * s, az * s, Math.cos(half));
