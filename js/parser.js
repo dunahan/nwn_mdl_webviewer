@@ -493,17 +493,14 @@ function parseNode(lines, start) {
         if (vt.length >= 3) node.normals.push([num(vt[0]), num(vt[1]), num(vt[2])]);
       }
     } else if (k === 'tangents') {
-      // Per vertex: tx ty tz  bx by bz  nx ny nz  (Tangent, Binormal, Normal — 3 floats each)
+      // MDL-ASCII-053: one row per vertex "x y z w" (w = handedness ±1), as cleanmodels
+      // and NWNUnity write it. Rows of another width are skipped → computeTangents fallback.
       const count = parseInt(t[1]) || 0;
       for (let j = 0; j < count; j++) {
         i++;
         if (i >= lines.length) break;
         const vt = tok(i);
-        if (vt.length >= 9) node.tangents.push([
-          num(vt[0]), num(vt[1]), num(vt[2]),  // T  — Tangents
-          num(vt[3]), num(vt[4]), num(vt[5]),  // B  — Binormals
-          num(vt[6]), num(vt[7]), num(vt[8]),  // N  — Normale (in Tangent-Space)
-        ]);
+        if (vt.length === 4) node.tangents.push([num(vt[0]), num(vt[1]), num(vt[2]), num(vt[3])]);
       }
     } else if (k === 'faces') {
       const count = parseInt(t[1]) || 0;

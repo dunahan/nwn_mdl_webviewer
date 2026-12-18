@@ -439,26 +439,21 @@ function buildScene(model) {
 
       if (hasParsedTangents) {
         // Unroll tangents into flat array (Face-Vertex order like positions/normals).
-        // Three.js expects vec4: [tx, ty, tz, w] — w = Handedness (+1 / -1).
-        // w = sign(dot(cross(N, T), B))
+        // File rows are [tx, ty, tz, w] (w = engine handedness, MDL-MESH-043/044).
+        // Three.js wants vec4 [tx, ty, tz, w] with B = cross(N, T) * w. The viewer flips V
+        // (1 - v), which mirrors the bitangent, so w is negated. Checked against
+        // pmh0_head001 (544/544 vertices: file w == -w from Three's own computeTangents).
         const tangentArr = new Float32Array(node.faces.length * 3 * 4);
         for (let fi = 0; fi < node.faces.length; fi++) {
           const face = node.faces[fi];
           for (let fk = 0; fk < 3; fk++) {
-            const vi = face.v[fk];
-            const tg = node.tangents[vi];
+            const tg = node.tangents[face.v[fk]];
             if (!tg) continue;
-            const [tx, ty, tz, bx, by, bz, nx, ny, nz] = tg;
-            // cross(N, T)
-            const cx = ny * tz - nz * ty;
-            const cy = nz * tx - nx * tz;
-            const cz = nx * ty - ny * tx;
-            const w = (cx * bx + cy * by + cz * bz) >= 0 ? 1 : -1;
             const base = (fi * 3 + fk) * 4;
-            tangentArr[base + 0] = tx;
-            tangentArr[base + 1] = ty;
-            tangentArr[base + 2] = tz;
-            tangentArr[base + 3] = w;
+            tangentArr[base + 0] = tg[0];
+            tangentArr[base + 1] = tg[1];
+            tangentArr[base + 2] = tg[2];
+            tangentArr[base + 3] = tg[3] > 0 ? -1 : 1;
           }
         }
         geo.setAttribute('tangent', new THREE.BufferAttribute(tangentArr, 4));
