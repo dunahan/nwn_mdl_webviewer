@@ -3,6 +3,62 @@
    (clearSession, applyTexturesToScene)
    ═══════════════════════════════════════════════ */
 
+// ─────────────────────────────────────────────
+//  NEW: Texture visibility toggle (texture list in the sidebar)
+//
+//  disabledTex holds the texture keys the user switched off. The toggle works on the
+//  material slots (map, normalMap, …): the texture is parked in material.userData.texStash
+//  and the slot set to null; switching on writes it back. applyTexturesToScene() is NOT
+//  re-run for this (side effects: uvAnimRegistry duplicates, emitter refresh) — it only
+//  calls applyTexToggles() at its end so hot-reload / late textures keep the switches.
+//  Emitter particle textures are not affected (own texture clones in emitter.js).
+// ─────────────────────────────────────────────
+const disabledTex = new Set();
+const TEX_SLOTS   = ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'emissiveMap'];
+
+function applyTexToggles() {
+  if (!modelGroup) return;
+
+  // Texture object → cache key (incl. the inverted specular copy "<key>_inv")
+  const keyOf = new Map();
+  for (const [k, t] of Object.entries(textureCache))     keyOf.set(t, k);
+  for (const [k, t] of Object.entries(invertedTexCache)) keyOf.set(t, k.replace(/_inv$/, ''));
+
+  modelGroup.traverse(o => {
+    const mats = o.material ? [].concat(o.material) : [];
+    for (const m of mats) {
+      if (!m.isMeshStandardMaterial) continue;
+      const stash = m.userData.texStash ??= {};
+      for (const s of TEX_SLOTS) {
+        const cur = m[s];
+        const k   = cur && keyOf.get(cur);
+        if (k && disabledTex.has(k)) {
+          // switch off: park texture, empty slot
+          stash[s] = cur;
+          m[s]     = null;
+          m.needsUpdate = true;
+        } else if (cur) {
+          // slot filled (again) and allowed → parked copy is stale
+          delete stash[s];
+        } else if (stash[s] && !disabledTex.has(keyOf.get(stash[s]))) {
+          // switch on: restore
+          m[s] = stash[s];
+          delete stash[s];
+          m.needsUpdate = true;
+        }
+      }
+      // Without a diffuse map the colour must not stay white (applyTexturesToScene sets it).
+      if (!m.map && stash.map) {
+        if (m.userData.texColor === undefined) m.userData.texColor = m.color.getHex();
+        m.color.set(nodeColor(o.userData.nodeData?.type));
+      } else if (m.map && m.userData.texColor !== undefined) {
+        m.color.set(0xffffff);
+        delete m.userData.texColor;
+      }
+    }
+  });
+}
+
 //  Session Reset: GPU memory, textures, scene
 //  Must be called before every new loading process.
 // ─────────────────────────────────────────────
@@ -99,6 +155,9 @@ function clearSession(keepTextures = false) {
     invertedTexCache[key].dispose();
     delete invertedTexCache[key];
   }
+
+  // NEW: texture switches belong to the session
+  disabledTex.clear();
 
   // Reset PLT color state:
   // Completely clear per-part rows (layers 2–9)
@@ -471,6 +530,9 @@ function applyTexturesToScene() {
   // ── Particle Emitters: Update textures (retroactive loading) ─────────
   if (typeof refreshEmitterTextures === 'function') refreshEmitterTextures();
 
+  // NEW: keep the texture switches from the sidebar list after (re)assignment
+  applyTexToggles();
+
   return applied;
 }
 
@@ -481,11 +543,34 @@ function updateTextureUI() {
   const keys = Object.keys(textureCache).sort((a, b) => a.localeCompare(b));
   const panel = document.getElementById('texture-status');
   const list  = document.getElementById('texture-list');
-  if (keys.length === 0) { panel.style.display = 'none'; return; }
+  if (keys.length === 0) {
+    panel.style.display = 'none';
+    list.classList.remove('texture-scroll');
+    return;
+  }
   panel.style.display = 'block';
-  list.innerHTML = keys.map(k =>
-    `<span class="tex-entry" data-texkey="${k}"><span style="color:var(--gold2)">✓</span> <span style="color:var(--text)">${k}</span></span>`
-  ).join('');
+  // NEW: entries are clickable; switched-off ones show ○, are dimmed (like hidden scene-graph nodes).
+  // Additionally, a scrollbar appears on the right side when there are more than 10 entries.
+  list.classList.toggle('texture-scroll', keys.length >= 10); 
+  list.innerHTML = keys.map(k => {
+    const off = disabledTex.has(k);
+    return `<span class="tex-entry${off ? ' hidden' : ''}" data-texkey="${k}" style="cursor:pointer;${off ? 'opacity:.35;' : ''}">` +
+      `<span style="color:var(--gold2)">${off ? '○' : '✓'}</span> <span style="color:var(--text)">${k}</span></span>`;
+  }).join('');
 }
+
+// NEW: toggle on click. Delegation on the list → survives the innerHTML rebuild above.
+// CSP: addEventListener instead of an inline onclick (see ui_bindings.js).
+document.getElementById('texture-list').addEventListener('click', e => {
+  const el = e.target.closest('.tex-entry');
+  if (!el) return;
+  const k   = el.dataset.texkey;
+  const off = !disabledTex.has(k);
+  if (off) disabledTex.add(k); else disabledTex.delete(k);
+  el.classList.toggle('hidden', off);
+  el.style.opacity = off ? '.35' : '';
+  el.firstElementChild.textContent = off ? '○' : '✓';
+  applyTexToggles();
+});
 
 // ─────────────────────────────────────────────

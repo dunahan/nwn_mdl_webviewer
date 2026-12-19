@@ -902,10 +902,24 @@ input[type=number].ctrl-val:focus { border-color: var(--gold); }
 }
 .tex-arrow.open { transform: rotate(90deg); }
 #texture-list {
-  overflow: hidden;
-  max-height: 300px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: none;
   transition: max-height 0.25s ease, opacity 0.2s ease;
   opacity: 1;
+}
+#texture-list.texture-scroll {
+  max-height: 200px;
+}
+#texture-list::-webkit-scrollbar {
+  width: 4px;
+}
+#texture-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+#texture-list::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 2px;
 }
 #texture-list.collapsed {
   max-height: 0;
