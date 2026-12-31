@@ -46,6 +46,7 @@
   "dwk_pinned_on": "DWK is pinned — kept on next load",
   "anim_heading": "Animations",
   "anim_speed": "Speed:",
+  "anim_duplicate_name": "Animation \"{name}\" found more than once — the first one is kept.",
   "empty_title": "Load MDL File",
   "empty_hint": "Drag & Drop · ASCII Format · Compiled",
   "hud_camera": "Camera",

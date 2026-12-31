@@ -40,6 +40,12 @@ function buildNodeList(model) {
     // specific object regardless of name collisions in the group scene.
     item._nwnObj = node._threeObj || null;
 
+    // render 0: the engine never draws this mesh (MDL-MESH-066) — show it in the list
+    if (node.render === 0 && node._threeObj && node._threeObj.isMesh) {
+      item.style.fontStyle = 'italic';
+      item.title = 'render 0';
+    }
+
     const typeClass = ['trimesh','skin','dummy','emitter','aabb','danglymesh'].includes(node.type) ? node.type : 'other';
     const dot = document.createElement('div');
     dot.className = `node-dot dot-${typeClass}`;

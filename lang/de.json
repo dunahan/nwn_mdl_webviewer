@@ -46,6 +46,7 @@
   "dwk_pinned_on": "DWK ist fixiert — bleibt beim Laden neuer Modelle erhalten",
   "anim_heading": "Animationen",
   "anim_speed": "Tempo:",
+  "anim_duplicate_name": "Gleichnamige Animation \"{name}\" gefunden — die erste Animation bleibt bestehen.",
   "empty_title": "MDL Datei laden",
   "empty_hint": "Drag & Drop · ASCII-Format · Compiliert",
   "hud_camera": "Kamera",
