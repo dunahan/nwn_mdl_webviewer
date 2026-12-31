@@ -10,6 +10,7 @@ function parseMDL(text) {
   const lines = rawLines.map(l => { const c = l.indexOf('#'); return c >= 0 ? l.substring(0, c) : l; });
 
   const model = { name: '', supermodel: '', classification: 'unknown', nodes: [], animCount: 0, animations: [] };
+  const animNames = new Set();   // lower-case names of the animations kept so far
   let i = 0;
 
   function tok(idx) {
@@ -37,8 +38,16 @@ function parseMDL(text) {
         i++;
       }
     } else if (k === 'newanim') {
-      model.animCount++;
       const animName = t[1] || '';
+      // MDL-ASCII-062: the engine plays the first animation of a name (case-insensitive);
+      // later ones never play. Parse the block to stay in sync, but do not keep it.
+      const dup = animNames.has(animName.toLowerCase());
+      if (dup) {
+        if (typeof logInfoI18n === 'function') logInfoI18n('anim_duplicate_name', { name: animName });
+      } else {
+        animNames.add(animName.toLowerCase());
+        model.animCount++;
+      }
       // Read length and transtime from the next lines
       let length = 0, transtime = 0;
       const peek = Math.min(i + 4, lines.length);
@@ -56,7 +65,7 @@ function parseMDL(text) {
           const result = parseFullAnimNode(lines, i);
           anim.nodes[result.name] = result.data;
           // Rest pose from first animation (time=0)
-          if (model.animCount === 1 && (
+          if (!dup && model.animCount === 1 && (
               result.data.oriKeys.length > 0 ||
               result.data.posKeys.length > 0 ||
               result.data.scaleKeys.length > 0)) {
@@ -75,10 +84,11 @@ function parseMDL(text) {
         }
         i++;
       }
-      model.animations.push(anim);
+      if (!dup) model.animations.push(anim);
     }
     i++;
   }
+  model.animCount = model.animations.length;
 
   const _nodeNameCounts = new Map();
   for (const node of model.nodes) {
@@ -298,6 +308,8 @@ function parseNode(lines, start) {
     specular: [0, 0, 0],
     shininess: 1,
     render: 1,
+    shadow: 1,            // MDL-MESH-060/067: shadow or beaming != 0 -> casts a shadow, independent of render
+    beaming: 0,
     alpha: 1.0,
     selfIllumColor: null, // [r,g,b] or null — only for EFFECT nodes
     tilefade: 0,
@@ -357,6 +369,14 @@ function parseNode(lines, start) {
   function num(s) { const v = parseFloat(s); return isNaN(v) ? 0 : v; }
   // FIX: `parseInt(x) || default` made an explicit 0 unsettable (lightpriority 0, fadinglight 0).
   function intOr(s, def) { const v = parseInt(s); return isNaN(v) ? def : v; }
+  // MDL-ASCII-041: %d, else the words TRUE/FALSE, else the field keeps its value.
+  function engInt(s, def) {
+    const v = parseInt(s);
+    if (!isNaN(v)) return v;
+    if (/^true$/i.test(s || ''))  return 1;
+    if (/^false$/i.test(s || '')) return 0;
+    return def;
+  }
 
   let i = start + 1;
   while (i < lines.length) {
@@ -391,14 +411,7 @@ function parseNode(lines, start) {
     else if (k === 'shininess')         node.shininess = num(t[1]);
     else if (k === 'render') {
       if (node.type === 'emitter') node.renderMode = t[1] || '';
-      else {
-        // MDL-ASCII-041: %d, else TRUE/FALSE words, else the field keeps its value (default 1).
-        // Matters now that render 0 hides meshes: 'render yes' must not hide.
-        const rv = parseInt(t[1]);
-        if (!isNaN(rv)) node.render = rv;
-        else if (/^true$/i.test(t[1] || ''))  node.render = 1;
-        else if (/^false$/i.test(t[1] || '')) node.render = 0;
-      }
+      else node.render = engInt(t[1], node.render);
     }
     else if (k === 'alpha')             node.alpha = num(t[1]);
     // FIX (MDL-ASCII-070): 'setfillumcolor' (misspelling) is NOT read by the engine —
@@ -451,6 +464,8 @@ function parseNode(lines, start) {
     else if (k === 'lightpriority')                          node.lightPriority      = intOr(t[1], 5);
     else if (k === 'fadinglight')                            node.lightFadingLight   = intOr(t[1], 1);
     else if (k === 'shadow'        && node.type === 'light') node.lightShadow        = parseInt(t[1]) || 0;
+    else if (k === 'shadow')                                 node.shadow             = engInt(t[1], node.shadow);
+    else if (k === 'beaming')                                node.beaming            = engInt(t[1], node.beaming);
     else if (k === 'generateflare')                          node.lightGenerateFlare = parseInt(t[1]) || 0;
     else if (k === 'flareradius')                            node.lightFlareRadius   = num(t[1]);
     else if (k === 'verts') {

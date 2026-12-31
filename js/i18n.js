@@ -235,6 +235,7 @@ const I18N_BUNDLE = {
     sb_group_parse_error:     '[Group] Parse error: {name} — {msg}',
     sb_watch_hint:        'Activate \'Watch Folder\' in the sidebar to load tile models.',
     sb_watch_unsupported: 'Watch Folder requires Chrome or Edge.',
+    anim_duplicate_name:  'Animation "{name}" found more than once — the first one is kept.',
     // Floating Panel Manager
     fp_float_title:       'Detach panel',
     fp_dock_title:        'Dock panel',
@@ -463,6 +464,7 @@ const I18N_BUNDLE = {
     sb_group_parse_error:     '[Gruppe] Parse-Fehler: {name} — {msg}',
     sb_watch_hint:        '\'Ordner beobachten\' in der Sidebar aktivieren, um Tile-Modelle zu laden.',
     sb_watch_unsupported: 'Watch Folder erfordert Chrome oder Edge.',
+    anim_duplicate_name:  'Gleichnamige Animation "{name}" gefunden — die erste Animation bleibt bestehen.',
     // Floating Panel Manager
     fp_float_title:       'Panel ablösen',
     fp_dock_title:        'Panel andocken',

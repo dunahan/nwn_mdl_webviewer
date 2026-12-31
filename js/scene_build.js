@@ -610,7 +610,6 @@ function buildScene(model) {
       }
 
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
       mesh.receiveShadow = true;
       
       // Store original values -- used by updateMeshOpacity to reset.
@@ -653,6 +652,18 @@ function buildScene(model) {
       if (node.render === 0) {
         mesh.material.visible = false;
         obj.children.forEach(c => { if (c.material) c.material.visible = false; });
+      }
+
+      // MDL-MESH-067: shadow or beaming != 0 casts a shadow, whatever render says. A hidden
+      // material casts none in Three.js, so render-0 casters (creature/tile shadow proxies)
+      // get a child that writes neither colour nor depth but shares the geometry (follows skinning).
+      const castsShadow = !!(node.shadow || node.beaming);
+      mesh.castShadow = castsShadow;
+      if (node.render === 0 && castsShadow) {
+        const proxy = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+        proxy.castShadow = true;
+        proxy.userData.isShadowProxy = true;
+        obj.add(proxy);
       }
 
       totalVerts += node.verts.length;

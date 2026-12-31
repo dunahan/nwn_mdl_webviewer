@@ -1393,6 +1393,12 @@ function loadAllMDLFiles(mdlFiles) {
                       ps.map(p => ({ bone: skelCase.get(p.bone.toLowerCase()) || p.bone, weight: p.weight })));
                   }
                   const par = (patched.parent || '').toLowerCase();
+                  // MDL-NODE-050 (confirmed in game): a robe node directly under torso_g is drawn
+                  // without its orientation (position and children stay). Skin nodes are left alone:
+                  // their vertices are placed by the bones, not by the node transform.
+                  if (robeRx.test(cloak.name) && par === 'torso_g' && patched.type !== 'skin') {
+                    patched.orientation = [0, 0, 0, 0];
+                  }
                   if (!par || par === 'null' || par === cloakRoot) patched.parent = base.name;
                   base.nodes.push(patched);
                   have.add(node.name.toLowerCase());
