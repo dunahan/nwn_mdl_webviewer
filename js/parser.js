@@ -103,6 +103,31 @@ function parseMDL(text) {
   }
 
   if (!model.restPose) model.restPose = {};
+
+  // FIX (MDL-NODE-002/040, MDL-SKIN-011): the engine matches node names case-insensitively.
+  // Rewrite every reference to the geometry spelling (an exact match still wins).
+  const exact = new Set(model.nodes.map(n => n.name));
+  const byLC = new Map();
+  for (const n of model.nodes) if (!byLC.has(n.name.toLowerCase())) byLC.set(n.name.toLowerCase(), n.name);
+  const canon = s => exact.has(s) ? s : (byLC.get(s.toLowerCase()) ?? s);
+  const recase = map => Object.fromEntries(Object.entries(map).map(([k, v]) => [canon(k), v]));
+
+  for (const node of model.nodes) {
+    node.parent = canon(node.parent);
+    for (const pairs of node.vertexWeights || []) for (const p of pairs) p.bone = canon(p.bone);
+  }
+  for (const anim of model.animations) anim.nodes = recase(anim.nodes);
+  model.restPose = recase(model.restPose);
+
+  // Skin vertices are placed by the bones; a transform on the skin node would offset them twice.
+  for (const node of model.nodes) {
+    if (node.type !== 'skin') continue;
+    delete model.restPose[node.name];
+    for (const anim of model.animations) {
+      const d = anim.nodes[node.name];
+      if (d) { d.posKeys = []; d.oriKeys = []; d.scaleKeys = []; }
+    }
+  }
   return model;
 }
 
@@ -165,7 +190,18 @@ function parseFullAnimNode(lines, start) {
     const k = (t[0] || '').toLowerCase();
     if (k === 'endnode') return { name, data, next: i + 1 };
 
-    if (k === 'orientationkey') {
+    // NEW (MDL-CTRL-035): a single value in an animation node is one key at t=0.
+    if (k === 'position') {
+      data.posKeys = [{ t: 0, x: num(t[1]), y: num(t[2]), z: num(t[3]) }];
+    } else if (k === 'orientation') {
+      data.oriKeys = [{ t: 0, ax: num(t[1]), ay: num(t[2]), az: num(t[3]), angle: num(t[4]) }];
+    } else if (k === 'scale') {
+      data.scaleKeys = [{ t: 0, s: num(t[1]) }];
+    } else if (k === 'alpha') {
+      data.emitterKeys.alpha = [{ t: 0, vals: [num(t[1])] }];
+    } else if (k === 'selfillumcolor') {
+      data.emitterKeys.selfillumcolor = [{ t: 0, vals: [num(t[1]), num(t[2]), num(t[3])] }];
+    } else if (k === 'orientationkey') {
       const count = (t.length > 1 && !isNaN(parseInt(t[1]))) ? parseInt(t[1]) : 0;
       const res = readAllKeys(i + 1, 4, count);
       data.oriKeys = res.keys.map(k => ({ t: k.t, ax: k.vals[0], ay: k.vals[1], az: k.vals[2], angle: k.vals[3] }));

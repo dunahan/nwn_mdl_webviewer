@@ -165,8 +165,10 @@ function applyAnimFrame(anim, time) {
       const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
       for (const mat of mats) {
         mat.opacity     = alpha * (typeof meshOpacity === 'number' ? meshOpacity : 1.0);
-        mat.transparent = true;
-        mat.visible     = mat.opacity > 0.001;
+        // FIX: a constant "alpha 1" must not push opaque meshes into the blend queue,
+        // and must not un-hide render-0 meshes.
+        mat.transparent = mat.opacity < 1 || !!obj.userData.baseTransparent;
+        mat.visible     = obj.userData.nodeData?.render !== 0 && mat.opacity > 0.001;
       }
     }
 
@@ -253,6 +255,15 @@ function resetToPose() {
       light.color.setRGB(nd.lightColor[0], nd.lightColor[1], nd.lightColor[2]);
       light.distance  = nd.lightRadius;
       light.intensity = nd.lightMultiplier;
+    }
+    // FIX: undo animated alpha / selfillum, else they stick in the next animation.
+    const nd0 = obj.userData?.nodeData;
+    if (obj.userData?.baseOpacity !== undefined && obj.material) {
+      const mat = obj.material;
+      mat.opacity     = obj.userData.baseOpacity * (typeof meshOpacity === 'number' ? meshOpacity : 1.0);
+      mat.transparent = mat.opacity < 1 || obj.userData.baseTransparent;
+      mat.visible     = nd0?.render !== 0;
+      if (mat.emissiveMap && nd0?.selfIllumColor) mat.emissive.setRGB(...nd0.selfIllumColor);
     }
     // animmesh: reset UVs to the base geometry state
     // so that no stale frame remains visible when switching to an anim without animtverts.
